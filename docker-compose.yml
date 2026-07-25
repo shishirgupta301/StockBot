@@ -1,0 +1,77 @@
+# Docker Compose — Stock Market Alert Bot
+# Services: Django (auth) + FastAPI (API) + Next.js (frontend)
+# Usage: docker compose up --build
+
+services:
+
+  # ============================================
+  # Django Auth Service (port 8000)
+  # Handles: user registration, JWT login, profile
+  # ============================================
+  auth:
+    build:
+      context: ./backend/auth_service
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./backend/auth_service:/app
+    command: >
+      sh -c "python manage.py makemigrations accounts --noinput &&
+             python manage.py migrate --noinput &&
+             python manage.py create_default_superuser &&
+             python manage.py runserver 0.0.0.0:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/admin/login/')\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ============================================
+  # FastAPI Stock Service (port 8001)
+  # Handles: stock data, indicators, ML, alerts, Telegram
+  # ============================================
+  api:
+    build:
+      context: ./backend/api_service
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    volumes:
+      - ./backend/api_service:/app
+      - ./models:/app/models
+    depends_on:
+      auth:
+        condition: service_healthy
+    command: >
+      sh -c "python -m uvicorn main:app --host 0.0.0.0 --port 8001 --reload"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health')\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ============================================
+  # Next.js Frontend (port 3000)
+  # Dashboard: watchlist, predictions, alerts, reports
+  # ============================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+    depends_on:
+      api:
+        condition: service_healthy

@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Step 10: Global styles */
+body {
+  @apply bg-gray-950 text-gray-100;
+}
